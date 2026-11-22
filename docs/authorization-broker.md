@@ -150,9 +150,12 @@ the private broker, rather than a locally computed algorithm.
 
 ## 5. What is buildable, and the one RE-pending seam
 
-Nothing below is built. When the owner directs it (§6), the seam mechanism in gmdiag and the session
-in techlinekit are ready; the private broker is new private work; two facts about GM's request are
-still being read out of `sps2.jar`.
+Nothing below is built. The RE has now landed (see the TDS authorization findings addendum), and it
+moved the hard part: the `enc` envelope and the per-module service selection are **both produced by a
+native bridge DLL — `SPSToolBridge` — not by Java.** `sps2.jar` yields the plaintext request shapes,
+the endpoint roster, and the session-bearer auth, but the cipher, key, IV and the controller→service
+choice never reach the JVM. So the private broker cannot be a from-scratch reproduction from the
+bearer alone.
 
 ```mermaid
 flowchart LR
@@ -165,8 +168,8 @@ flowchart LR
         c["gateway POST with the bearer"]
     end
     subgraph pending["RE-pending seam"]
-        d["envelope encryption<br/>SecureEndpointEncryptionService<br/>key bundled in sps2.jar"]
-        e["per-module endpoint<br/>iecs / key-provisioning / isuzu / SecureEndpoint<br/>which one for the GMG3 head unit"]
+        d["envelope = native SPSToolBridge.dll<br/>donut / filling / sprinkles<br/>key never reaches the JVM"]
+        e["per-module endpoint<br/>iecs / key-provisioning / ivcs-sgm / ivcs-5b / isuzu<br/>GMG3 choice is native — needs a live capture"]
     end
     a --> b
     t --> c
@@ -179,11 +182,11 @@ flowchart LR
 | --- | --- | --- |
 | gmdiag `Authorizer` seam (spawn a program, parse a grant) | mechanism in place (stub) | gmdiag (public) |
 | authenticated session + bearer (like `sync_sps_vin`) | exists | techlinekit (public) |
-| unlock request/response models + gateway POST | **new private work** | private volt broker |
-| `encrypt_unlock_envelope(...)` — the `enc` body | **RE-pending** → pending until read | private + RE |
-| endpoint selection for the GMG3 head unit | **RE-pending** → inference, not proven from disk | RE |
+| unlock plaintext models (per the RE field table) + gateway POST of `{donut,filling,sprinkles}` | **new private work** | private volt broker |
+| the `enc` envelope (`donut`/`filling`/`sprinkles`) | **native** → drive the owner's `SPSToolBridge.dll`, or reverse its cipher | private volt + native RE |
+| endpoint selection for the GMG3 head unit | **native** → needs a live SPS2 capture (inference: IECS/key-provisioning) | live capture / native RE |
 
-Until the owner directs the private broker and the seam is filled, gmdiag's boundary is unchanged: a
+Until the private broker is built and bound to the native bridge, gmdiag's boundary is unchanged: a
 gated op is refused with an accurate reason, and the shipped tool unlocks nothing.
 
 ---
@@ -199,12 +202,16 @@ gated op is refused with an accurate reason, and the shipped tool unlocks nothin
 - **The capability is concentrated in one private place.** If built, the broker lives in the private
   volt layer — the same boundary the `[no]` rows already name — behind gmdiag's seam.
 
-**Open decision for the owner.** Building the private broker gives a tool a *live* on-vehicle unlock
-(and the gated writes/flash behind it), and it reproduces GM's encrypted client envelope to present a
-non-GM client to GM's gateway — very likely contrary to the Techline Connect terms of service, and a
-client-interoperability step rather than a cryptographic break. It is for the subscription holder, on
-their own vehicle, under their own entitlement. Whether to build it, and confirming the private-volt
-home, is the owner's call.
+**Open decision for the owner.** The RE shows the envelope is produced by GM's native `SPSToolBridge`
+bridge, whose key never reaches the JVM, so a broker must take one of two routes. *Driving the owner's
+own `SPSToolBridge.dll`* (re-hosting GM's signed native bridge: build the plaintext models, let the
+DLL produce `{donut,filling,sprinkles}`, service its callbacks, make the POST) keeps the "obtain, do
+not derive" footing — no key is extracted — but is a substantial native-integration project and needs
+that DLL plus its JNI contract. *Reversing the bridge's cipher* to reproduce the envelope in pure code
+is a native break and crosses the line this project has held; it is not recommended. Either way the
+GMG3 endpoint needs a live SPS2 capture to confirm. Building a live on-vehicle unlock also reproduces
+GM's client to its gateway — very likely contrary to the Techline Connect ToS — for the subscription
+holder, on their own vehicle, under their own entitlement. Which route (if any) is the owner's call.
 
 ## 7. References
 
