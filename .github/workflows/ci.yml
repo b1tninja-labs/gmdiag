@@ -91,5 +91,5 @@ jobs:
           repository: b1tninja-labs/vcikit
           path: vcikit
       - uses: dtolnay/rust-toolchain@1.85
-      - run: cargo test
+      - run: cargo +1.85 test
         working-directory: gmdiag
